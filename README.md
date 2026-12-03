@@ -14,32 +14,33 @@ to either.
 
 ## What it sends
 
-A message names the Bot, quotes the line you typed and the start of the Bot's reply, in the
-markdown subset a WeCom group robot renders — a heading, bold text, `<font color>` and plain
-lines, no tables, no lists, at most 4096 UTF-8 bytes:
+A message names the Bot, tags what happened, quotes the line you typed and the start of the
+Bot's reply, in the markdown subset a WeCom group robot renders — a heading, `<font color>` and
+plain lines, no tables, no lists, at most 4096 UTF-8 bytes:
 
 ```
-# New reply · PM
-
-**PM finished a turn**
+# PM <font color="comment">· 新回复</font>
 
 > Are we green?
 
 All green: 43 tests, lint and the client check.
-
-DS Bot
 ```
+
+The gray tag after the name says which kind it is: `新回复` for a reply, `等你答复` for a
+question card, `等你审批` for an approval card. Markdown in the reply, in your own line or in
+a name is escaped, so a `#` or `**` in the text stays text.
 
 Three kinds of event, each with its own switch:
 
 | Kind | When | The message |
 |---|---|---|
-| `reply` | a turn ended in a Bot's own chat | the Bot's name, your line, the reply's opening |
-| `question` | a question card started waiting | the Bot's name, "asked you a question" |
-| `approval` | an approval card started waiting | the Bot's name, the tool waiting on you |
+| `reply` | a turn ended in a Bot's own chat | the Bot's name tagged `新回复`, your line, the reply's opening (up to 500 characters, paragraphs kept) |
+| `question` | a question card started waiting | the Bot's name tagged `等你答复`, "asked you a question" |
+| `approval` | an approval card started waiting | the Bot's name tagged `等你审批`, the tool waiting on you when its name is known |
 
 **A group chat's ordinary reply is never sent.** A card in a group is: that is the one waiting
-on you. When a member speaks in a group, the message names both (`Dev · Launch`).
+on you. When a member speaks in a group, the message names both (`Dev · Launch`) and its tag
+adds `在群里`.
 
 There is no quiet-hours schedule and no per-conversation mute. The switches above are all.
 
@@ -74,7 +75,7 @@ Put the switches in the profile's `cordis.patch.yml`:
       approval: true
     pollMs: 3000                # how often the waiting cards are read
     timeoutMs: 5000             # one webhook request may take this long
-    textChars: 200              # how much of the Bot's reply is quoted
+    textChars: 500              # how much of the Bot's reply is quoted
     promptChars: 100            # how much of your line is quoted
     keepPushed: 2000            # how many sent ids survive a restart
     presenceWindowMs: 60000     # stay quiet this long after you last acted; 0 always sends
@@ -102,6 +103,9 @@ those lines on stderr.
   `user-questions/request`. A Host listener cannot use those two events directly, because an
   open browser answers the waterfall first and the Host never sees it. The first reading is a
   baseline: a card already waiting when the plugin starts is not news.
+- **The tool an approval waits on** — the queue names only the event and the Session, so the
+  tool comes from the `approval/asked` audit event that precedes it and is forgotten once
+  decided. Without it the message says `A tool call is waiting for your approval.`
 
 ## When you are already looking at it
 

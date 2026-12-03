@@ -1,9 +1,13 @@
-// What the message says, in the markdown subset a WeCom group robot renders: a heading, bold
-// text, inline `<font color>` and plain lines. Tables and lists do not render there, and the
-// whole body may not exceed 4096 UTF-8 bytes.
+// What the message says, in the markdown subset a WeCom group robot renders: a heading, inline
+// `<font color>` and plain lines. Tables and lists do not render there, and the whole body may
+// not exceed 4096 UTF-8 bytes. Anything the Bot or the user wrote is escaped, so text that
+// looks like markdown stays text.
 
 /** A WeCom markdown body may not exceed this many UTF-8 bytes. */
 export const MARKDOWN_LIMIT = 4096
+
+/** Zero-width space: breaks a markdown pattern without changing what the reader sees. */
+const BLANK = '\u200B'
 
 /**
  * One message for one event.
@@ -11,30 +15,30 @@ export const MARKDOWN_LIMIT = 4096
  * @param {'reply' | 'question' | 'approval'} notice.kind
  * @param {import('./team.js').Owner} notice.owner the conversation the event belongs to
  * @param {string} [notice.reply] the Bot's own words, already clipped
- * @param {string} [notice.prompt] the line the user typed, already clipped
+ * @param {string} [notice.prompt] the line the user typed, already clipped to one line
  * @param {string} [notice.tool] the tool an approval waits on
  * @returns {string} the markdown body
  */
 export function compose({ kind, owner, reply, prompt, tool }) {
-  const lines = [`# ${LEVEL[kind]} · ${escape(nameOf(owner))}`, '', `**${headline(kind, owner)}**`]
-  if (owner.kind === 'group' && owner.botName !== undefined) {
-    lines.push(`<font color="comment">in the group chat</font>`)
-  }
+  const name = escape(nameOf(owner))
+  const tags = [STATUS[kind]]
+  // The name already holds the member and the group; this says why the message left the group.
+  if (owner.kind === 'group' && owner.botName !== undefined) tags.push('在群里')
+  const lines = [`# ${name} <font color="comment">· ${tags.join(' · ')}</font>`]
   if (kind === 'reply') {
     if (prompt !== undefined && prompt !== '') lines.push('', `> ${escape(prompt)}`)
-    lines.push('', escape(reply === undefined || reply === '' ? 'The reply has no text.' : reply))
+    lines.push('', reply === undefined || reply === '' ? 'The reply has no text.' : escape(reply))
   } else if (kind === 'approval') {
-    const what = tool === undefined || tool === '' ? 'A tool call' : `A call to ${tool}`
-    lines.push('', escape(`${what} is waiting for your approval.`))
+    const what = tool === undefined || tool === '' ? 'A tool call' : `A call to ${escape(tool)}`
+    lines.push('', `${what} is waiting for your approval.`)
   } else {
-    lines.push('', escape(`${nameOf(owner)} asked you a question.`))
+    lines.push('', `${name} asked you a question.`)
   }
-  lines.push('', `<font color="comment">DS Bot</font>`)
   return fit(lines.join('\n'))
 }
 
-/** The heading's first half: what happened. */
-const LEVEL = { reply: 'New reply', question: 'Question waiting', approval: 'Approval waiting' }
+/** The gray tag after the name: what happened. */
+const STATUS = { reply: '新回复', question: '等你答复', approval: '等你审批' }
 
 /**
  * Which Bot — and in a group, which member and which group — this is about.
@@ -46,29 +50,21 @@ function nameOf(owner) {
 }
 
 /**
- * @param {'reply' | 'question' | 'approval'} kind
- * @param {import('./team.js').Owner} owner
- * @returns {string}
- */
-function headline(kind, owner) {
-  const name = escape(owner.name)
-  if (kind === 'reply') return `${name} finished a turn`
-  if (kind === 'approval') return `${name} needs your approval`
-  return `${name} is waiting for your answer`
-}
-
-/**
- * Angle brackets would open markup; keep them literal inside the text.
+ * Keep dynamic text literal: an angle bracket would open markup, a `#`, `>` or a list marker
+ * at the start of a line would become structure, and `**`, `_` or a backtick would pair with
+ * another one further down. `‹` `›` and a zero-width space are invisible in the pattern.
  * @param {string} text
  * @returns {string}
  */
 function escape(text) {
-  return String(text).replace(/[<>]/g, character => (character === '<' ? '‹' : '›'))
+  return String(text)
+    .replace(/[<>]/g, character => (character === '<' ? '‹' : '›'))
+    .replace(/[*_`]/g, character => `${character}${BLANK}`)
+    .replace(/^([#>\-+])/gm, (_, marker) => `${BLANK}${marker}`)
 }
 
 /**
- * Cut a body to {@link MARKDOWN_LIMIT} bytes without splitting a character. Long text is
- * flattened to one line first, since half a message is worse than a short one.
+ * Cut a body to {@link MARKDOWN_LIMIT} bytes without splitting a character.
  * @param {string} body
  * @returns {string}
  */

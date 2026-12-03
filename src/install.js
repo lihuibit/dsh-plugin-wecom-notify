@@ -27,6 +27,10 @@ export function install({ ctx, config, home, warn, fetch, now }) {
   const pushed = new Pushed(join(home, 'pushed.txt'), config.keepPushed)
   const loaded = pushed.load()
   const presence = new Presence(config.presenceWindowMs, now)
+  // The forwarded-event queue names only the event and the Agent, so an approval's tool
+  // name is remembered from its `approval/asked` audit event and dropped once decided.
+  /** @type {Map<string, string>} */
+  const tools = new Map()
   const dshHome = resolveDshHome()
   /** @type {Map<string, import('./team.js').Owner> | undefined} */
   let team
@@ -86,7 +90,7 @@ export function install({ ctx, config, home, warn, fetch, now }) {
     void tell({
       kind: 'reply',
       owner,
-      reply: clip(reply, config.textChars),
+      reply: clip(reply, config.textChars, true),
       prompt: clip(prompt, config.promptChars),
     })
   }
@@ -102,11 +106,13 @@ export function install({ ctx, config, home, warn, fetch, now }) {
     for (const { card, kind } of fresh) {
       if (config.events[kind] !== true) continue
       if (pushed.has(card)) continue
-      const owner = known.get(card.slice(card.indexOf(':') + 1))
+      const sessionId = card.slice(card.indexOf(':') + 1)
+      const owner = known.get(sessionId)
       if (owner === undefined) continue
       pushed.add(card)
       if (quiet(card)) continue
-      void tell({ kind, owner })
+      const tool = kind === 'approval' ? tools.get(sessionId) : undefined
+      void tell({ kind, owner, ...(tool === undefined ? {} : { tool }) })
     }
   }
 
@@ -123,6 +129,7 @@ export function install({ ctx, config, home, warn, fetch, now }) {
 
   const disposeSession = ctx.on('session/event', (session, event) => {
     if (isUserActivity(event)) presence.touch()
+    rememberTool(tools, session?.id, event)
     const turn = endedTurn(event)
     if (turn === undefined) return
     void onTurnEnd(session, turn).catch(error => warn(`wecom-notify: a reply notice failed: ${messageOf(error)}`))
@@ -147,6 +154,24 @@ export function install({ ctx, config, home, warn, fetch, now }) {
     // The effect above owns the real teardown; this is for a caller that never ran in DSH.
     stop: () => Promise.resolve(stop()).then(() => undefined),
   }
+}
+
+/**
+ * Remember which tool each undecided approval is about, so its notice can name it. An ask
+ * that was decided is forgotten, so a card never carries an earlier approval's name.
+ * @param {Map<string, string>} tools Session id → the tool its latest undecided approval waits on
+ * @param {unknown} sessionId
+ * @param {any} event a Session event
+ * @returns {void}
+ */
+function rememberTool(tools, sessionId, event) {
+  if (typeof sessionId !== 'string' || sessionId === '') return
+  if (event?.type === 'approval/asked') {
+    const toolName = event.data?.toolName
+    if (typeof toolName === 'string' && toolName !== '') tools.set(sessionId, toolName)
+    return
+  }
+  if (event?.type === 'approval/decided') tools.delete(sessionId)
 }
 
 /**

@@ -23,7 +23,7 @@ export const DEFAULTS = Object.freeze({
   events: Object.freeze({ reply: true, question: true, approval: true }),
   pollMs: 3000,
   timeoutMs: 5000,
-  textChars: 200,
+  textChars: 500,
   promptChars: 100,
   keepPushed: 2000,
   presenceWindowMs: 60000,

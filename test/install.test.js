@@ -102,7 +102,7 @@ test('a finished turn in a Bot chat is sent once, naming the Bot and quoting bot
     await settle()
 
     assert.equal(run.sent.length, 1)
-    assert.match(run.sent[0], /PM/)
+    assert.match(run.sent[0], /^# PM <font color="comment">· 新回复<\/font>/)
     assert.match(run.sent[0], /> Are we green\?/)
     assert.match(run.sent[0], /The tests pass\./)
   } finally {
@@ -126,9 +126,10 @@ test('a group chat ordinary reply is not sent, but a card there is', async () =>
     await run.notifier.poll()
     await settle()
     assert.equal(run.sent.length, 1)
-    assert.match(run.sent[0], /Approval waiting/)
+    assert.match(run.sent[0], /等你审批/)
     assert.match(run.sent[0], /Dev/)
     assert.match(run.sent[0], /Launch/)
+    assert.match(run.sent[0], /在群里/)
   } finally {
     await run.close()
   }
@@ -182,7 +183,7 @@ test('one card is sent once even though the queue reports it on every poll', asy
     await run.notifier.poll()
     await settle()
     assert.equal(run.sent.length, 1)
-    assert.match(run.sent[0], /Question waiting/)
+    assert.match(run.sent[0], /等你答复/)
   } finally {
     await run.close()
   }
@@ -197,7 +198,7 @@ test('the switches turn each kind of message off on their own', async () => {
     await settle()
     // Replies are off; the card is not.
     assert.equal(run.sent.length, 1)
-    assert.match(run.sent[0], /Approval waiting/)
+    assert.match(run.sent[0], /等你审批/)
   } finally {
     await run.close()
   }
@@ -237,6 +238,61 @@ test('an approval in a group member hidden Session is still sent', async () => {
   }
 })
 
+test('an approval names the tool its audit event recorded', async () => {
+  const run = await bench({ state: team, webhook: 'https://example.test/hook' })
+  try {
+    run.emit({ id: 'session-a' }, { type: 'approval/asked', data: { id: 'a1', toolName: 'Bash' } })
+    run.setPending([{ event: 'approval/request', agentId: 'session-a' }])
+    await run.notifier.poll()
+    await settle()
+    assert.equal(run.sent.length, 1)
+    assert.match(run.sent[0], /A call to Bash is waiting for your approval\./)
+  } finally {
+    await run.close()
+  }
+})
+
+test('an approval with no recorded tool name keeps the general sentence', async () => {
+  const run = await bench({ state: team, webhook: 'https://example.test/hook' })
+  try {
+    run.setPending([{ event: 'approval/request', agentId: 'session-a' }])
+    await run.notifier.poll()
+    await settle()
+    assert.equal(run.sent.length, 1)
+    assert.match(run.sent[0], /A tool call is waiting for your approval\./)
+  } finally {
+    await run.close()
+  }
+})
+
+test('a reply keeps its paragraphs, while the quoted line stays on one line', async () => {
+  const run = await bench({ state: team, webhook: 'https://example.test/hook' })
+  try {
+    const session = sessionOf('session-a', { reply: 'First.\n\n\n\nSecond.', prompt: 'line one\nline two' })
+    run.turnEnded(session, 1)
+    await settle()
+    assert.equal(run.sent.length, 1)
+    assert.match(run.sent[0], /\n\nFirst\.\n\nSecond\.$/)
+    assert.match(run.sent[0], /\n> line one line two\n/)
+  } finally {
+    await run.close()
+  }
+})
+
+test('the reply quote is 500 characters by default', async () => {
+  const run = await bench({ state: team, webhook: 'https://example.test/hook' })
+  try {
+    run.turnEnded(sessionOf('session-a', { reply: `${'a'.repeat(600)}\n\nsecond paragraph`, prompt: 'go' }), 1)
+    await settle()
+    assert.equal(run.sent.length, 1)
+    const quote = run.sent[0].split('\n\n').at(-1)
+    assert.equal(quote.length, 500)
+    assert.equal(quote.endsWith('…'), true)
+  } finally {
+    await run.close()
+  }
+})
+
 // --- Presence: a user at the computer already sees the answer ---
 
 /** One line the user types, as the Host records it. */
@@ -270,7 +326,7 @@ test('a reply after the window is sent', async () => {
     await settle()
 
     assert.equal(run.sent.length, 1)
-    assert.match(run.sent[0], /A new|New reply|finished a turn/)
+    assert.match(run.sent[0], /新回复/)
   } finally {
     await run.close()
   }

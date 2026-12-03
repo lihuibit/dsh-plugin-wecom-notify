@@ -52,16 +52,34 @@ export function summarise(session) {
 }
 
 /**
- * One line of text of at most `limit` characters, with the line breaks and runs of spaces
- * a chat bubble would show flattened.
+ * Text of at most `limit` characters, with the runs of spaces a chat bubble would collapse.
+ * One line by default; `multiline` keeps paragraph breaks instead, because a reply is easier
+ * to read as it was written. Long text ends with `…`.
  * @param {string} text
  * @param {number} limit
+ * @param {boolean} [multiline] keep the paragraph breaks of a reply, not of a prompt
  * @returns {string}
  */
-export function clip(text, limit) {
-  const flat = String(text ?? '').replace(/\s+/g, ' ').trim()
-  if (limit <= 0 || flat === '') return ''
-  return flat.length <= limit ? flat : `${flat.slice(0, Math.max(1, limit - 1)).trimEnd()}…`
+export function clip(text, limit, multiline = false) {
+  const raw = String(text ?? '')
+  const body = multiline ? paragraphs(raw) : raw.replace(/\s+/g, ' ').trim()
+  if (limit <= 0 || body === '') return ''
+  return body.length <= limit ? body : `${body.slice(0, Math.max(1, limit - 1)).trimEnd()}…`
+}
+
+/**
+ * The same text with its paragraphs intact: one blank line at most between them, no trailing
+ * spaces on a line, no empty edges.
+ * @param {string} text
+ * @returns {string}
+ */
+function paragraphs(text) {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }
 
 /**

@@ -53,6 +53,22 @@ test('a clip keeps one line and marks what it cut', () => {
   assert.equal(clip(undefined, 10), '')
 })
 
+test('a reply clip keeps its paragraphs and collapses the blank ones', () => {
+  assert.equal(clip('  first\n\n\n second  \nthird ', 100, true), 'first\n\nsecond\nthird')
+  assert.equal(clip('a\n\n\n\nb', 100, true), 'a\n\nb')
+  assert.equal(clip(' one   two \n three ', 100, true), 'one two\nthree')
+  assert.equal(clip('windows\r\nbreaks', 100, true), 'windows\nbreaks')
+})
+
+test('a multiline clip still counts characters and marks the cut', () => {
+  assert.equal(clip(`${'a'.repeat(10)}\n\nmore`, 12, true), `${'a'.repeat(10)}…`)
+  assert.equal(clip('a'.repeat(10), 10, true), 'a'.repeat(10))
+})
+
+test('a prompt clip stays one line however the user broke it', () => {
+  assert.equal(clip('first line\nsecond line', 100), 'first line second line')
+})
+
 test('a turn ends only on turn/end', () => {
   assert.equal(endedTurn({ type: 'turn/end', data: { turn: 3 } }), 3)
   assert.equal(endedTurn({ type: 'turn/start', data: { turn: 3 } }), undefined)
