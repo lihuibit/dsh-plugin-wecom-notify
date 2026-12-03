@@ -14,8 +14,8 @@ to either.
 
 ## What it sends
 
-A message names the Bot, tags what happened, quotes the line you typed and the start of the
-Bot's reply, in the markdown subset a WeCom group robot renders — a heading, `<font color>` and
+A message names the Bot, tags what happened, quotes the line you typed and the Bot's reply,
+in the markdown subset a WeCom group robot renders — a heading, `<font color>` and
 plain lines, no tables, no lists, at most 4096 UTF-8 bytes:
 
 ```
@@ -34,7 +34,7 @@ Three kinds of event, each with its own switch:
 
 | Kind | When | The message |
 |---|---|---|
-| `reply` | a turn ended in a Bot's own chat | the Bot's name tagged `新回复`, your line, the reply's opening (up to 500 characters, paragraphs kept) |
+| `reply` | a turn ended in a Bot's own chat | the Bot's name tagged `新回复`, your line, the whole reply with its paragraphs (cut only when the message would outgrow the 4096 bytes) |
 | `question` | a question card started waiting | the Bot's name tagged `等你答复`, "asked you a question" |
 | `approval` | an approval card started waiting | the Bot's name tagged `等你审批`, the tool waiting on you when its name is known |
 
@@ -75,11 +75,17 @@ Put the switches in the profile's `cordis.patch.yml`:
       approval: true
     pollMs: 3000                # how often the waiting cards are read
     timeoutMs: 5000             # one webhook request may take this long
-    textChars: 500              # how much of the Bot's reply is quoted
+    textChars: 0                # how much of the Bot's reply is quoted; 0 quotes all of it
     promptChars: 100            # how much of your line is quoted
     keepPushed: 2000            # how many sent ids survive a restart
     presenceWindowMs: 60000     # stay quiet this long after you last acted; 0 always sends
 ```
+
+`textChars: 0` leaves the reply whole: the message carries every paragraph the Bot wrote, and
+only WeCom's own limit cuts it. A markdown body may not exceed 4096 UTF-8 bytes — roughly
+1300 Chinese characters or 4000 Latin ones, minus the heading and your line — so a reply longer
+than that is cut at the limit and ends with `…`. Your own line is still quoted with at most
+`promptChars` (100) characters, which leaves the rest of the room to the reply.
 
 **With no webhook stored, the plugin loads and sends nothing.** It never fails a Bot's turn:
 a missing credential, a store that throws, a webhook that times out (retried once, then given

@@ -279,15 +279,42 @@ test('a reply keeps its paragraphs, while the quoted line stays on one line', as
   }
 })
 
-test('the reply quote is 500 characters by default', async () => {
+test('a long reply arrives whole: only the WeCom byte limit cuts it', async () => {
   const run = await bench({ state: team, webhook: 'https://example.test/hook' })
   try {
-    run.turnEnded(sessionOf('session-a', { reply: `${'a'.repeat(600)}\n\nsecond paragraph`, prompt: 'go' }), 1)
+    const reply = `${'a'.repeat(600)}\n\nsecond paragraph`
+    run.turnEnded(sessionOf('session-a', { reply, prompt: 'go' }), 1)
     await settle()
     assert.equal(run.sent.length, 1)
-    const quote = run.sent[0].split('\n\n').at(-1)
-    assert.equal(quote.length, 500)
-    assert.equal(quote.endsWith('…'), true)
+    assert.equal(run.sent[0].endsWith(reply), true)
+    assert.equal(run.sent[0].includes('…'), false)
+  } finally {
+    await run.close()
+  }
+})
+
+test('a reply larger than the WeCom limit is cut there and marked', async () => {
+  const run = await bench({ state: team, webhook: 'https://example.test/hook' })
+  try {
+    run.turnEnded(sessionOf('session-a', { reply: '好'.repeat(2000), prompt: 'go' }), 1)
+    await settle()
+    assert.equal(run.sent.length, 1)
+    assert.ok(Buffer.byteLength(run.sent[0], 'utf8') <= 4096, `${Buffer.byteLength(run.sent[0], 'utf8')} bytes`)
+    assert.equal(run.sent[0].endsWith('…'), true)
+  } finally {
+    await run.close()
+  }
+})
+
+test('the line you typed is still quoted with at most 100 characters', async () => {
+  const run = await bench({ state: team, webhook: 'https://example.test/hook' })
+  try {
+    run.turnEnded(sessionOf('session-a', { reply: 'Done.', prompt: 'x'.repeat(300) }), 1)
+    await settle()
+    const quoted = run.sent[0].split('\n').find(line => line.startsWith('> '))
+    assert.equal(quoted.slice(2).length, 100)
+    assert.equal(quoted.endsWith('…'), true)
+    assert.match(run.sent[0], /\n\nDone\.$/)
   } finally {
     await run.close()
   }

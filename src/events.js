@@ -54,7 +54,7 @@ export function summarise(session) {
 /**
  * Text of at most `limit` characters, with the runs of spaces a chat bubble would collapse.
  * One line by default; `multiline` keeps paragraph breaks instead, because a reply is easier
- * to read as it was written. Long text ends with `…`.
+ * to read as it was written. Long text ends with `…`; a `limit` of 0 or less keeps it whole.
  * @param {string} text
  * @param {number} limit
  * @param {boolean} [multiline] keep the paragraph breaks of a reply, not of a prompt
@@ -63,7 +63,8 @@ export function summarise(session) {
 export function clip(text, limit, multiline = false) {
   const raw = String(text ?? '')
   const body = multiline ? paragraphs(raw) : raw.replace(/\s+/g, ' ').trim()
-  if (limit <= 0 || body === '') return ''
+  if (body === '') return ''
+  if (limit <= 0) return body
   return body.length <= limit ? body : `${body.slice(0, Math.max(1, limit - 1)).trimEnd()}…`
 }
 

@@ -49,8 +49,17 @@ test('a clip keeps one line and marks what it cut', () => {
   assert.equal(clip('  spaced\n\nout  ', 40), 'spaced out')
   assert.equal(clip('a'.repeat(50), 10), `${'a'.repeat(9)}…`)
   assert.equal(clip('exact', 5), 'exact')
-  assert.equal(clip('anything', 0), '')
   assert.equal(clip(undefined, 10), '')
+})
+
+test('a clip with no limit keeps the text whole', () => {
+  const long = `${'a'.repeat(600)}\n\nsecond paragraph`
+  assert.equal(clip(long, 0, true), long)
+  assert.equal(clip('  one\n\n\n two  ', 0, true), 'one\n\ntwo')
+  assert.equal(clip('first line\nsecond line', 0), 'first line second line')
+  assert.equal(clip('  on three  ', -5), 'on three')
+  assert.equal(clip('', 0), '')
+  assert.equal(clip(undefined, 0), '')
 })
 
 test('a reply clip keeps its paragraphs and collapses the blank ones', () => {
